@@ -46,7 +46,56 @@ python -m unittest discover -v
 - **PME4** · [Figshare](https://figshare.com/articles/dataset/PME4_Emotion_Recognition_with_Audio_Video_EEG_and_EMG/18737924) · [DOI](https://doi.org/10.6084/m9.figshare.18737924) · [Dataset documentation](https://github.com/jinchen1036/PME4-Emotion-Recognition/blob/main/PME4_dataset.md)<br>
   EXIST uses EEG and audio from 11 speakers expressing happiness, anger, fear and sadness.
 
-### 2. Train EXIST
+### 2. Prepare the data
+
+Run the commands for your dataset from the repository root. Use `--check` to verify the input files before processing. To try one subject first, append `--subjects 1` to the check and processing commands. Rerun without it to prepare all subjects. The scripts reuse completed files.
+
+<details>
+<summary><b>EAV</b> · Prepare EEG, audio and video</summary>
+
+Unzip `EAV_raw.zip` so that `data/EAV/` contains `subject1/` through `subject42/`. Install [OpenFace](https://github.com/TadasBaltrusaitis/OpenFace/wiki/Unix-Installation) and its [models](https://github.com/TadasBaltrusaitis/OpenFace/wiki/Model-acquisition). Replace the example path below with the path to your `FeatureExtraction` executable.
+
+```bash
+python -m pip install -r requirements-eav.txt
+OPENFACE=/path/to/OpenFace/build/bin/FeatureExtraction
+python -m exist.prepare_eav --source data/EAV --check
+python -m exist.prepare_eav --source data/EAV --root data/EAV_features --openface "$OPENFACE"
+```
+
+[prepare_eav.py](exist/prepare_eav.py) matches speaking trials across modalities and saves aligned five-second examples. Use the output directory `data/EAV_features` as the training root.
+
+</details>
+
+<details>
+<summary><b>PME4</b> · Prepare EEG and audio</summary>
+
+Place `PME4_dataset_configs.csv` in `data/PME4/` and extract `s01.zip` through `s11.zip` there. Keep the WAV files and the distributed `*_processed_eeg_1kHz.npy` files.
+
+```bash
+python -m pip install opensmile==2.6.0
+python -m exist.preprocess --dataset pme4 --root data/PME4 --profile paper --check
+python -m exist.preprocess --dataset pme4 --root data/PME4 --profile paper
+```
+
+[preprocess.py](exist/preprocess.py) selects the four target emotions and saves audio descriptors under `data/PME4/extracted/`. Use the directory containing the CSV, `data/PME4`, as the training root. Keep the same `--profile` for preparation and training.
+
+</details>
+
+<details>
+<summary><b>Optional</b> · Export model inputs as NumPy files</summary>
+
+Training computes the EEG inputs automatically. To inspect them separately, run [export_features.py](exist/export_features.py) after preparing all subjects for your dataset.
+
+```bash
+python -m exist.export_features --dataset eav  --root data/EAV_features --profile paper
+python -m exist.export_features --dataset pme4 --root data/PME4        --profile paper
+```
+
+The script writes `train.npz`, `val.npz` and `test.npz` to `features/<dataset>/paper/split-original/`.
+
+</details>
+
+### 3. Train EXIST
 
 Set `--root` to your prepared dataset directory. Run either command to train the teacher, freeze its best validation checkpoint and distill its attention into the EEG student.
 
@@ -59,7 +108,7 @@ Use `--stage teacher` and `--stage student` to run the two stages separately. Ke
 
 The examples use the paper configuration with a fixed subject partition. Omitting `--profile` selects the original implementation.
 
-### 3. EEG-only inference
+### 4. EEG-only inference
 
 Evaluate the student on held-out subjects or supply your own five-second EEG trials. The checkpoint includes the training normalization statistics.
 
